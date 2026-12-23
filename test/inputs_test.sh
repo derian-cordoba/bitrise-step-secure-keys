@@ -33,12 +33,16 @@ test_fails_on_a_ruby_older_than_3_3() {
 
 test_fails_without_ruby() {
   rm "$TEST_ROOT/bin/ruby"
-  # /usr/bin/ruby exists on macOS, so hide /usr/bin from PATH for this case
-  for tool in env grep sed awk dirname mktemp cat; do
-    if [ -x "/usr/bin/$tool" ]; then ln -s "/usr/bin/$tool" "$TEST_ROOT/bin/$tool"; fi
+  # Only links to the tools the step needs: /bin and /usr/bin hold a system Ruby on macOS (2.6)
+  # and on GitHub's Ubuntu runners (3.2), and on Ubuntu /bin is /usr/bin
+  local tool
+  for tool in bash env grep sed awk dirname cat; do
+    ln -s "$(command -v "$tool")" "$TEST_ROOT/bin/$tool"
   done
 
-  STEP_PATH="$TEST_ROOT/bin:/bin"
+  # step::run (test/support.sh) reads it
+  # shellcheck disable=SC2034
+  STEP_PATH="$TEST_ROOT/bin"
   step::run
 
   assert::failure

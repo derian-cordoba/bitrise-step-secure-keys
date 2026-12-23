@@ -31,7 +31,7 @@ workflows:
           inputs:
             - content: |-
                 set -eo pipefail
-                shellcheck -x step.sh test/run.sh test/support.sh
+                shellcheck -x step.sh test/*.sh
       - script@1:
           title: Audit step.yml for the StepLib
           inputs:
