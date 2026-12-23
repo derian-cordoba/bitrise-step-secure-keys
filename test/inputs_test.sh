@@ -40,6 +40,8 @@ test_fails_without_ruby() {
     ln -s "$(command -v "$tool")" "$TEST_ROOT/bin/$tool"
   done
 
+  # step::run (test/support.sh) reads it
+  # shellcheck disable=SC2034
   STEP_PATH="$TEST_ROOT/bin"
   step::run
 
