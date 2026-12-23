@@ -1,0 +1,108 @@
+title: secure-keys
+summary: Install secure-keys, point the Xcode build phase at it, and check the secrets before the build
+description: |-
+  [secure-keys](https://github.com/derian-cordoba/secure-keys) embeds secrets in Apple apps without keeping them in git.
+  Its Xcode build phase reads the values from environment variables on CI, encrypts each one, and writes a
+  git-ignored Swift file that is compiled into the app.
+
+  This Step prepares a build for it:
+
+  1. Installs secure-keys, through Bundler when your `Gemfile.lock` lists it, and as a gem otherwise.
+  2. Exports `SECURE_KEYS_COMMAND`, so the build phase runs that copy, and `SECURE_KEYS_CI=true`.
+  3. Runs `secure-keys doctor`, which fails before the build with every missing secret at once,
+     without printing values.
+
+  ### Configuring the Step
+
+  1. Add your secrets in **Secrets**, named as the build phase looks them up: the exact name (`apiKey`),
+     uppercased (`APIKEY`), or with a `SECURE_KEYS_` prefix. Mark them **Protected**.
+  2. Add this Step before **Xcode Archive & Export for iOS** (or any Step that builds the app), and after
+     the Step that installs your Ruby, if any. It needs Ruby 3.3 or later.
+  3. Set **Target** when the project has several app targets, and **Environment** when `.secure-keys.yml`
+     defines environments.
+
+  ### Troubleshooting
+
+  - `Ruby 3.3 or later is needed`: pin one with a `.ruby-version` or `.tool-versions` file in the working
+    directory; the stacks' version manager picks it up.
+  - doctor lists a missing secret: add it in **Secrets**. Values never appear in the log.
+  - The build phase can't find secure-keys: make sure this Step runs before the build, in the same Workflow.
+
+  ### Useful links
+
+  - [secure-keys documentation](https://derian-cordoba.github.io/secure-keys/)
+  - [Other CI services](https://derian-cordoba.github.io/secure-keys/ci.html)
+website: https://github.com/derian-cordoba/bitrise-step-secure-keys
+source_code_url: https://github.com/derian-cordoba/bitrise-step-secure-keys
+support_url: https://github.com/derian-cordoba/bitrise-step-secure-keys/issues
+host_os_tags:
+  - osx-10.10
+project_type_tags:
+  - ios
+  - macos
+  - react-native
+  - flutter
+type_tags:
+  - utility
+is_requires_admin_user: false
+is_always_run: false
+is_skippable: false
+run_if: ""
+toolkit:
+  bash:
+    entry_file: step.sh
+
+inputs:
+  - version: "~> 3.0"
+    opts:
+      title: secure-keys version
+      summary: The gem version requirement, such as `3.5.0`. Ignored when secure-keys comes from your Gemfile.lock.
+      description: |-
+        The gem version requirement to install, such as `3.5.0`, or `~> 3.0` for the latest 3.x.
+        Ignored when secure-keys comes from your `Gemfile.lock`.
+      is_required: true
+  - install: auto
+    opts:
+      title: How to install secure-keys
+      summary: auto uses Bundler when your Gemfile.lock lists secure-keys, and installs the gem otherwise.
+      description: |-
+        `auto` runs secure-keys through Bundler when your `Gemfile.lock` lists it, and installs the gem otherwise.
+        `bundler` or `gem` forces one of them.
+      value_options:
+        - auto
+        - bundler
+        - gem
+      is_required: true
+  - doctor: "yes"
+    opts:
+      title: Run secure-keys doctor
+      summary: Check the secrets and the Xcode integration before the build.
+      description: |-
+        Runs `secure-keys doctor`, which fails with every missing secret at once, without printing values.
+      value_options:
+        - "yes"
+        - "no"
+      is_required: true
+  - target: ""
+    opts:
+      title: Target
+      summary: The app target doctor checks (`--target`). Needed when the project has several.
+  - environment: ""
+    opts:
+      title: Environment
+      summary: The environment in `.secure-keys.yml` that doctor checks (`--env`).
+  - working_dir: $BITRISE_SOURCE_DIR
+    opts:
+      title: Working directory
+      summary: The folder with your .xcodeproj (and Gemfile, if you use one).
+      is_required: true
+
+outputs:
+  - SECURE_KEYS_COMMAND:
+    opts:
+      title: secure-keys command
+      summary: The command the build phase runs, such as `bundle exec secure-keys` or the gem's absolute path.
+  - SECURE_KEYS_INSTALLED_VERSION:
+    opts:
+      title: secure-keys version
+      summary: The secure-keys version in use.

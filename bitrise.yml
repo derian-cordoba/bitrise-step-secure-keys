@@ -1,0 +1,100 @@
+format_version: "13"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: other
+
+# bitrise run check   unit tests, shellcheck and the StepLib audit (no network but the audit's StepLib clone)
+# bitrise run e2e     runs the step for real: installs the published gem into _tmp, as a gem and through Bundler
+# bitrise run ci      both
+
+app:
+  envs:
+    - E2E_DIR: $BITRISE_SOURCE_DIR/_tmp
+    # Keeps the gems the e2e workflows install out of your Ruby
+    - GEM_HOME: $BITRISE_SOURCE_DIR/_tmp/gems
+
+workflows:
+  ci:
+    after_run:
+      - check
+      - e2e
+
+  check:
+    steps:
+      - script@1:
+          title: Unit tests
+          inputs:
+            - content: |-
+                set -eo pipefail
+                bash test/run.sh
+      - script@1:
+          title: shellcheck
+          inputs:
+            - content: |-
+                set -eo pipefail
+                shellcheck -x step.sh test/run.sh test/support.sh
+      - script@1:
+          title: Audit step.yml for the StepLib
+          inputs:
+            - content: |-
+                set -eo pipefail
+                stepman audit --step-yml ./step.yml
+
+  e2e:
+    after_run:
+      - _e2e_gem
+      - _e2e_bundler
+
+  _e2e_gem:
+    steps:
+      - script@1:
+          title: A project without a Gemfile
+          inputs:
+            - content: |-
+                set -eo pipefail
+                rm -rf "$E2E_DIR/gem-project" && mkdir -p "$E2E_DIR/gem-project"
+      - path::./:
+          title: Install secure-keys as a gem
+          inputs:
+            - working_dir: $E2E_DIR/gem-project
+            - doctor: "no"
+      - script@1:
+          title: The exported command is the installed gem
+          inputs:
+            - content: |-
+                set -eo pipefail
+                echo "SECURE_KEYS_COMMAND=${SECURE_KEYS_COMMAND}, version ${SECURE_KEYS_INSTALLED_VERSION}, CI=${SECURE_KEYS_CI}"
+                [ "$SECURE_KEYS_CI" = true ]
+                [[ "$SECURE_KEYS_COMMAND" == "$GEM_HOME"/bin/secure-keys ]]
+                "$SECURE_KEYS_COMMAND" --version | grep -q "v${SECURE_KEYS_INSTALLED_VERSION}"
+
+  _e2e_bundler:
+    envs:
+      # An empty gem home, so the step has to run `bundle install` itself
+      - GEM_HOME: $BITRISE_SOURCE_DIR/_tmp/bundler-gems
+    steps:
+      - script@1:
+          title: A project whose Gemfile.lock lists secure-keys
+          inputs:
+            - content: |-
+                set -eo pipefail
+                rm -rf "$E2E_DIR/bundler-project" && mkdir -p "$E2E_DIR/bundler-project"
+                cd "$E2E_DIR/bundler-project"
+                rm -rf "$GEM_HOME"
+                printf 'source "https://rubygems.org"\ngem "secure-keys", "~> 3.0"\n' > Gemfile
+                bundle lock
+      - path::./:
+          title: Install secure-keys through Bundler
+          inputs:
+            - working_dir: $E2E_DIR/bundler-project
+            - doctor: "no"
+      - script@1:
+          title: The exported command runs through Bundler
+          inputs:
+            - content: |-
+                set -eo pipefail
+                echo "SECURE_KEYS_COMMAND=${SECURE_KEYS_COMMAND}, version ${SECURE_KEYS_INSTALLED_VERSION}, BUNDLE_GEMFILE=${BUNDLE_GEMFILE}"
+                [ "$SECURE_KEYS_COMMAND" = "bundle exec secure-keys" ]
+                [ "$BUNDLE_GEMFILE" = "$E2E_DIR/bundler-project/Gemfile" ]
+                [ -d "$GEM_HOME/gems/secure-keys-${SECURE_KEYS_INSTALLED_VERSION}" ]
+                cd /
+                $SECURE_KEYS_COMMAND --version | grep -q "v${SECURE_KEYS_INSTALLED_VERSION}"

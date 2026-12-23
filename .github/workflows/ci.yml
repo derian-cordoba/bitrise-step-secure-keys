@@ -1,0 +1,53 @@
+name: CI
+
+# Runs `bitrise run ci`: the unit tests, shellcheck, the StepLib audit, and the step itself installing the
+# published gem, as a gem and through Bundler. Linux is enough: the step is bash and Ruby, and Linux minutes
+# cost a tenth of macOS ones.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BITRISE_CLI_VERSION: 3.6.0
+  BITRISE_CLI_SHA256: ccb3be0e3f2cdfdd7ab1fa90b23b7a8edca01d135c9cf198517b780aa5476358
+
+jobs:
+  ci:
+    name: bitrise run ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3"
+
+      - name: Install the Bitrise CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL -o bitrise "https://github.com/bitrise-io/bitrise/releases/download/v${BITRISE_CLI_VERSION}/bitrise-Linux-x86_64"
+          echo "${BITRISE_CLI_SHA256}  bitrise" | sha256sum --check --strict
+          sudo install -m 0755 bitrise /usr/local/bin/bitrise
+          rm bitrise
+          bitrise setup
+          bitrise --version
+
+      - name: Run the checks and the end-to-end workflows
+        run: bitrise run ci

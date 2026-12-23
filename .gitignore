@@ -1,0 +1,4 @@
+_tmp/
+.bitrise*
+!.bitrise.yml
+.DS_Store
